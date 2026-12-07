@@ -119,6 +119,28 @@ nav.tabs button[aria-selected="true"] { background: var(--ink); color: var(--bg)
 .oneoff-form { display: grid; gap: 8px; margin-top: 10px; padding: 12px; border-radius: 16px; background: color-mix(in srgb, var(--surface-solid) 70%, transparent); border: 1px solid var(--line) }
 .oneoff-form .eyebrow { letter-spacing: .06em; text-transform: none; font-size: 12px; font-weight: 400 }
 .link-add { display: grid; gap: 12px }
+.checkin-card { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 12px; padding: 12px 14px; border-radius: 16px; background: color-mix(in srgb, var(--accent-soft) 70%, var(--surface-solid)); border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent) }
+.checkin-card b { display: block; font-weight: 500; color: var(--accent) }
+.checkin-card .muted { font-size: 13px }
+.checkin-card .acts { display: flex; gap: 6px }
+.ci-q { display: grid; gap: 8px }
+.ci-q h3 { margin: 0 }
+.ci-scale { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px }
+.ci-scale button { min-height: 40px; border: 1px solid var(--line); background: var(--surface-solid); border-radius: 999px; font-size: 15px; font-variant-numeric: tabular-nums }
+.ci-scale button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink) }
+.ci-ends { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted) }
+.ci-ctx { font-size: 13.5px; margin: 0 }
+.ci-rows { display: grid; gap: 6px }
+.ci-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 56px 60px; gap: 12px; align-items: center; padding: 10px 14px; border-radius: 16px; background: var(--surface-solid); border: 1px solid var(--line) }
+.ci-row.all { background: color-mix(in srgb, var(--accent-soft) 55%, var(--surface-solid)) }
+.ci-row .nm { font-weight: 400 }
+.ci-row .val { font-family: var(--serif, "Instrument Serif", serif); font-size: 24px; line-height: 1; text-align: right; font-variant-numeric: tabular-nums }
+.ci-row .val small { font-family: var(--sans, "Outfit", sans-serif); font-size: 12px; color: var(--muted) }
+.ci-row .mini { justify-self: end; white-space: nowrap }
+.ci-spark { display: flex; align-items: flex-end; gap: 3px; height: 24px }
+.ci-spark i { width: 7px; border-radius: 4px; background: color-mix(in srgb, var(--accent) 35%, var(--surface-solid)) }
+.ci-spark i:last-child { background: var(--accent) }
+@media (max-width: 480px) { .ci-row { grid-template-columns: minmax(0, 1fr) auto 50px 50px; gap: 8px; padding: 10px 12px } .ci-spark i { width: 6px } }
 .night-hint { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 12px 14px; border-radius: 16px; background: linear-gradient(140deg, var(--pm-1), var(--pm-2)); color: var(--pm-ink); font-size: 13.5px; font-weight: 400 }
 .today-intro .rating button { padding: 4px 11px; font-size: 13px }
 .today-note { margin: 0; font-family: var(--serif); font-style: italic; font-size: 17px; line-height: 1.3; overflow-wrap: anywhere }
@@ -1010,6 +1032,7 @@ function renderToday() {
     <div class="today-intro">
       ${weekStrip(k)}
       ${nightHint}
+      ${isToday && checkinDue() ? checkinCard() : ""}
       <div class="today-title"><span class="eyebrow">${dayName(k)}${isToday ? "" : ` · <button class="link-btn" data-act="day-go" data-key="${tk}">Back to today</button>`}</span>
         <div class="date">${DOW[d.getDay()]}, <em>${d.toLocaleDateString(undefined, { day: "numeric", month: "long" })}</em></div></div>
       <div class="today-meta">${r.label ? `<span class="tag" style="margin:0">${esc(r.label)}</span>` : ""}
@@ -1049,10 +1072,65 @@ function steps(key, r, slot, numbered) {
 /* Skin tab: how the skin has felt lately and how each face product lines up with it (KK asked 2026-10-30 to move this off Today). */
 const avgOf = a => a.reduce((x, y) => x + y, 0) / a.length;
 const skinWord = n => n >= 4.5 ? "Glowing" : n >= 3.75 ? "Good" : n >= 2.75 ? "Okay" : n >= 1.75 ? "Dry or tight" : "Irritated";
+/* Skin check-in (KK asked 2026-12-07): five 1-5 questions every two weeks, to see how the routine (and the retinol) is working.
+   Kept in the template as template.checkins [{on, s: {glow, tone, pores, lines, calm}, days, retinol, spf}] so backups include it.
+   A small card on Today when one is due; "Not now" hides it for 3 days (template.checkinLater). 5 is always the good end. */
+const CHECKIN_EVERY = 14;
+const CHECK_QS = [["glow", "Glow", "Dull", "Glowing"], ["tone", "Even tone", "Uneven", "Even"], ["pores", "Pores", "Very visible", "Barely visible"],
+  ["lines", "Smooth and firm", "Fine lines", "Smooth"], ["calm", "Calm", "Irritated or dry", "Calm"]];
+const checkins = () => [...(state.template?.checkins || [])].sort((a, b) => a.on < b.on ? -1 : 1);
+const daysBetween = (a, b) => Math.round((fromKey(b) - fromKey(a)) / 864e5);
+const ciAvg = c => avgOf(CHECK_QS.map(([id]) => c.s[id]).filter(Boolean));
+function checkinDue() {
+  const tk = todayKey(), last = checkins().at(-1), later = state.template?.checkinLater;
+  return !!state.template?.products?.length && (!last || daysBetween(last.on, tk) >= CHECKIN_EVERY) && !(later && later > tk);
+}
+/* Retinoid evenings and sunscreen mornings since the previous check-in (or the last 14 days for the first one). */
+function checkinContext(until) {
+  const prev = checkins().filter(c => c.on < until).at(-1), days = prev ? Math.max(1, daysBetween(prev.on, until)) : CHECKIN_EVERY;
+  let retinol = 0, spf = 0;
+  for (let i = 0; i < days; i++) { const r = routineFor(keyOf(addDays(fromKey(until), -i))), used = [...r.amUsed, ...r.pmUsed].map(prod).filter(Boolean);
+    if (used.some(p => p.kinds?.includes("retinoid"))) retinol++; if (used.some(p => p.kinds?.includes("spf"))) spf++ }
+  return { days, retinol, spf, first: !prev };
+}
+const ctxText = c => `retinol on ${c.retinol} ${c.retinol === 1 ? "day" : "days"} and sunscreen on ${c.spf} ${c.spf === 1 ? "day" : "days"}`;
+function checkinCard() {
+  return `<div class="checkin-card"><div style="min-width:0"><b>Skin check-in</b><span class="muted">${checkins().length ? "Two weeks since the last one. " : ""}5 quick taps to see how your routine is working.</span></div>
+    <div class="acts"><button class="btn small primary" data-act="checkin-open">Start</button><button class="btn small ghost" data-act="checkin-later">Not now</button></div></div>`;
+}
+function saveCheckin() {
+  const a = state.sheet.ans || {}, tk = todayKey();
+  if (CHECK_QS.some(([id]) => !a[id])) { toast("Answer all five questions, then save."); return }
+  const c = checkinContext(tk), tpl = structuredClone(state.template);
+  tpl.checkins = [...(tpl.checkins || []).filter(x => x.on !== tk), { on: tk, s: { ...a }, days: c.days, retinol: c.retinol, spf: c.spf }];
+  delete tpl.checkinLater; state.sheet = null; saveTemplate(tpl);
+  toast("Check-in saved. See how it compares on the Skin tab. The next one is in two weeks.");
+}
+function renderCheckinSheet() {
+  const a = state.sheet.ans || {}, c = checkinContext(todayKey());
+  return `<div class="sec plain"><p class="ci-ctx muted">How does your skin look and feel lately? 5 is the best. ${c.first ? "In the last two weeks" : `Since your last check-in ${c.days} ${c.days === 1 ? "day" : "days"} ago`} you used ${ctxText(c)}.</p></div>
+    ${CHECK_QS.map(([id, label, lo, hi]) => `<div class="sec plain ci-q"><h3>${label}</h3><div class="ci-scale" role="group" aria-label="${label}, 1 ${lo} to 5 ${hi}">${[1, 2, 3, 4, 5].map(n => `<button data-act="checkin-ans" data-q="${id}" data-n="${n}" aria-pressed="${a[id] === n}">${n}</button>`).join("")}</div>
+      <div class="ci-ends" aria-hidden="true"><span>${lo}</span><span>${hi}</span></div></div>`).join("")}
+    <button class="btn primary" data-act="checkin-save" style="justify-self:start">Save check-in</button>`;
+}
+function renderCheckins() {
+  const list = checkins(), tk = todayKey(), last = list.at(-1), prev = list.at(-2);
+  const fmt = k => fromKey(k).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  const head = `<div class="mc-head"><div style="display:grid;gap:4px"><h2>Skin <em>check-ins</em></h2>
+    <span class="muted" style="font-size:13.5px">${last ? `Last on ${fmt(last.on)}${prev ? `, compared with ${fmt(prev.on)}` : ""}. Next one ${checkinDue() || daysBetween(last.on, tk) >= CHECKIN_EVERY ? "is due now" : "around " + fmt(keyOf(addDays(fromKey(last.on), CHECKIN_EVERY)))}.` : "Every two weeks, 5 quick questions about glow, tone, pores, fine lines and irritation."}</span></div>
+    <button class="btn small${last ? "" : " primary"}" data-act="checkin-open">${last ? "Check in now" : "Do the first one"}</button></div>`;
+  if (!last) return `<section class="glass panel">${head}</section>`;
+  const recent = list.slice(-6);
+  const row = (label, get, cls) => { const v = get(last), p = prev ? get(prev) : null, d = p != null ? v - p : null;
+    const chip = d == null ? `<span class="mini">First</span>` : d >= 0.5 ? `<span class="mini ok">+${+d.toFixed(1)}</span>` : d <= -0.5 ? `<span class="mini warn">−${+Math.abs(d).toFixed(1)}</span>` : `<span class="mini">Same</span>`;
+    return `<div class="ci-row${cls}"><span class="nm">${label}</span><span class="ci-spark" aria-hidden="true">${recent.map(c => `<i style="height:${get(c) / 5 * 100}%"></i>`).join("")}</span><span class="val">${+v.toFixed(1)}<small> /5</small></span>${chip}</div>` };
+  return `<section class="glass panel">${head}<div class="ci-rows">${row("Overall", ciAvg, " all")}${CHECK_QS.map(([id, label]) => row(label, c => c.s[id] || 0, "")).join("")}</div>
+    ${last.days ? `<p class="ci-ctx muted">In the ${last.days} days before ${fmt(last.on)} you used ${ctxText(last)}${prev?.days ? `. Before that: ${ctxText(prev)} in ${prev.days} days` : ""}.</p>` : ""}</section>`;
+}
 function renderSkin() {
   const rated = Object.keys(state.days).filter(k => dayRatings(state.days[k]).length).sort();
   if (!rated.length) return `<section class="glass panel"><h2>Your <em>skin</em></h2>
-    <p class="muted" style="margin:0;max-width:60ch">Pick how your skin feels after your morning and evening routines on the Today screen. After a few days you'll see how it's been and which products line up with your better days.</p></section>`;
+    <p class="muted" style="margin:0;max-width:60ch">Pick how your skin feels after your morning and evening routines on the Today screen. After a few days you'll see how it's been and which products line up with your better days.</p></section>` + renderCheckins();
   const score = k => avgOf(dayRatings(state.days[k]));
   /* Month calendar (redesign 2026-11-09): each day tinted by how the skin felt, tap a day to open it. */
   const tk = todayKey(), now = fromKey(tk), m = state.skinMonth || new Date(now.getFullYear(), now.getMonth(), 1);
@@ -1094,7 +1172,7 @@ function renderSkin() {
     <p class="muted" style="margin:0;max-width:62ch">Your average skin score on days you used each face product compared with days you skipped it, from 1 (irritated) to 5 (glowing).</p></div>
     ${cards ? `<div class="sk-cards">${cards}</div>` : `<p style="margin:0">Nothing to compare yet. A product shows up here once you have rated days both with it and without it.</p>`}
     ${waiting.length ? `<details class="sk-wait"><summary>${waiting.length} ${waiting.length > 1 ? "products need" : "product needs"} more days</summary><ul>${waiting.map(id => `<li>${esc(prod(id).name)} <span class="muted">· ${st[id].w.length ? "rated only on days you used it" : "rated only on days you skipped it"}</span></li>`).join("")}</ul></details>` : ""}</section>`;
-  return overview + products;
+  return overview + renderCheckins() + products;
 }
 function slotList(slot, ids, done, custom, r) {
   const items = ids.length ? `<ol>${ids.map(id => { const p = prod(id), st = r ? stepState(r, slot, id) : ""; return `<li class="${st}"><span class="mini-icon" style="--c:var(--s${p.step})">${svgIcon(iconOf(p))}</span><span>${esc(p.name)}${p.oneOff ? ` <span class="mini">One-off</span>` : ""}${p.finished ? ` <span class="mini ${p.finished.verdict === "repurchase" ? "ok" : "warn"}">${p.finished.verdict === "repurchase" ? "Rebuy" : "Replace"}</span>` : ""}</span>${st === "used" ? `<span class="tick" aria-label="used">✓</span>` : st === "skipped" ? `<span class="tick skip" aria-label="skipped">–</span>` : ""}</li>` }).join("")}</ol>` : `<div class="empty">Nothing planned</div>`;
@@ -1296,7 +1374,8 @@ function renderSheet() {
   if (root.contains(a) && (a.tagName === "TEXTAREA" || a.tagName === "INPUT" && a.type === "text")) return;
   const scroll = root.querySelector(".sheet-body")?.scrollTop || 0;
   let title, sub, body;
-  if (s.type === "import") {
+  if (s.type === "checkin") { title = "Skin check-in"; sub = "Every two weeks"; body = renderCheckinSheet() }
+  else if (s.type === "import") {
     title = "Import my routine"; sub = "Set up";
     body = `<div class="sec plain" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px"><span class="muted">Prefer a spreadsheet? Get the Excel template, fill it in, then import it below.</span><a class="btn small" href="https://nurnhe.github.io/skin-diary/routine-template.xlsx" download target="_blank" rel="noopener">Get template</a></div>
       <div class="sec plain"><label for="imp-text"><h3>Paste your products</h3></label>
@@ -1414,6 +1493,10 @@ document.addEventListener("click", e => {
     saveDay(key, day);
   }
 
+  else if (act === "checkin-open") { state.sheet = { type: "checkin", ans: {} }; render() }
+  else if (act === "checkin-ans") { state.sheet.ans[el.dataset.q] = +el.dataset.n; buzz(8); renderSheet() }
+  else if (act === "checkin-save") saveCheckin();
+  else if (act === "checkin-later") { const tpl = structuredClone(state.template); tpl.checkinLater = keyOf(addDays(new Date(), 3)); saveTemplate(tpl); toast("Okay. The check-in will be back in a few days, or start it any time on the Skin tab.") }
   else if (act === "import-open") { state.sheet = { type: "import" }; render(); document.getElementById("imp-text")?.focus() }
   else if (act === "import-text") importText(document.getElementById("imp-text").value);
   else if (act === "backup") saveBackup();
@@ -1652,6 +1735,7 @@ function buildTemplate(list) {
 function finishImport(tpl) {
   tpl.products.push(...products().filter(p => p.oneOff && !tpl.products.some(x => x.id === p.id)));
   if (!tpl.toBuy && toBuy().length) tpl.toBuy = toBuy().filter(b => !b.restock);
+  if (!tpl.checkins && state.template?.checkins) tpl.checkins = state.template.checkins;
   state.sheet = null; state.tab = isMobile() ? "today" : "week"; saveTemplate(tpl);
   const n = tpl.products.filter(p => !p.oneOff && !isAction(p)).length;
   toast(`Imported ${n} product${n === 1 ? "" : "s"}. Check their steps on your shelf.`);
