@@ -30,6 +30,7 @@ A weekly skincare calendar: plan morning and evening products for each day, tick
 - **Add-products link:** a link ending in `#add=…` shows the products it carries and, after you tap Add, puts them on your shelf and into every morning or evening in step order. An item can also carry a repeat (every n days from a date). Nothing changes until you confirm.
 - **Colour scheme:** Auto (follows your device), Light or Dark, switched at the top of the page. The choice is saved on this device under `nurnhe-theme`, a setting shared with the other apps on nurnhe.github.io, so switching in one switches them all.
 - **Skin tab:** a month calendar coloured by how your skin felt each day (tap a day to open it), tiles with the month's average, days rated, the states you felt most often and the product your best days line up with, and a card per face product comparing days with and without it (lips, feet & body and hair are left out).
+- **Skin check-in:** every two weeks a small card on Today asks five quick 1 to 5 questions (glow, even tone, pores, smooth and firm, calm). Not now hides it for 3 days; you can also check in any time from the Skin tab. The Skin tab shows each answer with a small trend, the change since the previous check-in, and how many days you used retinol and sunscreen in between. Check-ins are kept in backups. No notifications.
 - **Time of day:** the background glow and phone status bar turn warm in the morning and cool after 2 pm.
 
 ## Data
